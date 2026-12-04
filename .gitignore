@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# test output
+test-results/
+playwright-report/
+
+# secrets: JWT_TOKEN, GEMINI_API_KEY live here
+.env
+.env.*
+!.env.example
+
+# stray root lockfile (the app lives in frontend/)
+/package-lock.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

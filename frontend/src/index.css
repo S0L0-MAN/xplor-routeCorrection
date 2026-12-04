@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * "Survey sheet" visual language.
+ * Matte paper, hairline ink rules, square corners. No glass, glow or gradients.
+ * Xplor purple is used as correction ink (#5524b3), sampled from the logo's darker half.
+ */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-cond: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand-300: #c4a1ff;
+  --color-brand-400: #ae80ff;
+  --color-brand-500: #9d5fff;
+  --color-brand-600: #864de8;
+  --color-brand-700: #6e38cc;
+  --color-brand-800: #5524b3;
+  --color-brand-900: #3b0f98;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-mark: var(--mark);
+  --color-mark-soft: var(--mark-soft);
+  --color-ok: var(--ok);
+  --color-bad: var(--bad);
+  --color-warn: var(--warn);
+}
+
+:root {
+  /* whitish-pink paper */
+  --paper: #f8f1f3;
+  --paper-2: #f0e5ea;
+  --ink: #221a2e;
+  --ink-2: #4e4559;
+  --ink-3: #6f6579;
+  --rule: rgb(34 26 46 / 0.14);
+  --rule-strong: rgb(34 26 46 / 0.55);
+  --mark: #5524b3;            /* correction ink */
+  --mark-soft: rgb(85 36 179 / 0.09);
+  --ok: #2c7349;
+  --bad: #ad3b25;
+  --warn: #93590a;
+  color-scheme: light;
+}
+
+.dark {
+  /* night sheet */
+  --paper: #1b1720;
+  --paper-2: #241f2b;
+  --ink: #efe6ee;
+  --ink-2: #bdb2c3;
+  --ink-3: #988ea2;
+  --rule: rgb(239 230 238 / 0.13);
+  --rule-strong: rgb(239 230 238 / 0.5);
+  --mark: #b893ff;
+  --mark-soft: rgb(184 147 255 / 0.12);
+  --ok: #6cc391;
+  --bad: #ee7d66;
+  --warn: #e0a84a;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+@layer components {
+  /* Matte paper with a faint grain; fully opaque, no blur. */
+  .paper {
+    background-color: var(--paper);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.10 0 0 0 0 0.18 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    color: var(--ink);
+  }
+  .dark .paper {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* Condensed small-caps label */
+  .label {
+    font-family: var(--font-cond);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  /* A label followed by a hairline running to the edge */
+  .ruled { display: flex; align-items: center; gap: 10px; }
+  .ruled::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+
+  .cond { font-family: var(--font-cond); }
+
+  /* Hatched fill for queued / empty states */
+  .hatch { background-image: repeating-linear-gradient(135deg, var(--rule) 0 1px, transparent 1px 6px); }
+}
+
+/* ---------- Focus ---------- */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible:not(.outline-none) {
+  outline: 2px solid var(--mark);
+  outline-offset: 1px;
+}
+
+/* ---------- Scrollbars ---------- */
+.scroll-area { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
+
+/* ---------- MapLibre chrome ---------- */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: var(--paper) !important;
+  color: var(--ink-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px !important;
+}
+.maplibregl-ctrl-attrib a { color: var(--ink-2) !important; }
+.maplibregl-ctrl-bottom-right { margin: 0 10px 42px 0; }
+.dark .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+.map-tip .maplibregl-popup-content {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  padding: 3px 7px;
+  font: 500 12px/1.3 var(--font-cond);
+  letter-spacing: 0.02em;
+  box-shadow: none;
+}
+.map-tip .maplibregl-popup-tip { display: none; }
+
+/* Hand-drawn ring that draws itself around a misplaced stop */
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.pen-draw { stroke-dasharray: 260; stroke-dashoffset: 260; animation: draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards; }
+
+@keyframes blink { 50% { opacity: 0.2; } }
+.blink { animation: blink 1.1s steps(2, start) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  .pen-draw { stroke-dashoffset: 0; }
+}

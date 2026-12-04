@@ -1,0 +1,168 @@
+import type { Map as MLMap, GeoJSONSource } from 'maplibre-gl'
+import { useSession } from '../store/session'
+
+/** Ink colours per theme; match the CSS variables in index.css. */
+export function inks(theme: 'light' | 'dark') {
+  return theme === 'dark'
+    ? { ink: '#efe6ee', paper: '#1b1720', mark: '#b893ff', ok: '#6cc391', bad: '#ee7d66', warn: '#e0a84a', faint: '#8a8094', grid: 'rgba(239,230,238,0.10)' }
+    : { ink: '#221a2e', paper: '#f8f1f3', mark: '#5524b3', ok: '#2c7349', bad: '#ad3b25', warn: '#a86a12', faint: '#8d8398', grid: 'rgba(34,26,46,0.10)' }
+}
+
+export const SOURCES = ['graticule', 'routes-before', 'routes', 'stops', 'corr-links', 'corr-from', 'corr-to', 'order-official', 'order-suggested'] as const
+export type SourceId = (typeof SOURCES)[number]
+
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+
+export function setSource(map: MLMap, id: SourceId, data: GeoJSON.FeatureCollection) {
+  const src = map.getSource(id) as GeoJSONSource | undefined
+  src?.setData(data)
+}
+
+/** Arrowhead icon (points north; rotated per feature) drawn on a canvas so it works without sprites. */
+function arrowImage(color: string) {
+  const s = 32
+  const c = document.createElement('canvas')
+  c.width = c.height = s
+  const g = c.getContext('2d')!
+  g.fillStyle = color
+  g.beginPath()
+  g.moveTo(s / 2, 4)
+  g.lineTo(s / 2 + 9, s - 6)
+  g.lineTo(s / 2, s - 11)
+  g.lineTo(s / 2 - 9, s - 6)
+  g.closePath()
+  g.fill()
+  return g.getImageData(0, 0, s, s)
+}
+
+/** Adds all overlay sources and layers. Called again after every style change. */
+export function installOverlay(map: MLMap) {
+  const k = inks(useSession.getState().theme)
+  for (const id of SOURCES) {
+    if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY })
+  }
+  for (const [name, color] of [['arrow-mark', k.mark], ['arrow-ok', k.ok], ['arrow-bad', k.faint]] as const) {
+    if (!map.hasImage(name)) map.addImage(name, arrowImage(color), { pixelRatio: 2 })
+  }
+  const state = <T,>(values: Record<string, T>, fallback: T) =>
+    ['match', ['get', 'state'], ...Object.entries(values).flat(), fallback] as unknown as never
+  const decision = <T,>(accepted: T, rejected: T, pending: T) =>
+    ['match', ['get', 'decision'], 'accepted', accepted, 'rejected', rejected, pending] as unknown as never
+
+  map.addLayer({ id: 'graticule', type: 'line', source: 'graticule', paint: { 'line-color': k.grid, 'line-width': 1 } })
+
+  // Before: the old path of every changed route, dashed in red ink
+  map.addLayer({
+    id: 'routes-before', type: 'line', source: 'routes-before',
+    layout: { 'line-join': 'round', 'line-cap': 'butt' },
+    paint: {
+      'line-color': k.bad,
+      'line-width': ['case', ['get', 'selected'], 2.4, 1.8],
+      'line-opacity': ['case', ['get', 'dim'], 0.25, 0.85],
+      'line-dasharray': [2, 1.6],
+    },
+  })
+
+  // Routes: ink lines ("after" for changed routes)
+  map.addLayer({
+    id: 'routes-line', type: 'line', source: 'routes',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': state({ active: k.mark, selected: k.mark, changed: k.mark }, k.ink),
+      'line-width': state({ active: 3, selected: 3.2, changed: 2.6, done: 1.8 }, 1.5),
+      'line-opacity': state({ active: 1, selected: 1, changed: 1, done: 0.85, pending: 0.22, dim: 0.16 }, 0.6),
+    },
+  })
+  map.addLayer({
+    id: 'routes-active-dash', type: 'line', source: 'routes',
+    filter: ['==', ['get', 'state'], 'active'],
+    layout: { 'line-join': 'round', 'line-cap': 'butt' },
+    paint: { 'line-color': k.paper, 'line-width': 1.4, 'line-dasharray': [0, 4, 3] },
+  })
+
+  // Stops: small open circles
+  map.addLayer({
+    id: 'stops-circle', type: 'circle', source: 'stops',
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 13, 3.5, 16, 5.5],
+      'circle-color': k.paper,
+      'circle-stroke-color': k.ink,
+      'circle-stroke-width': 1.2,
+      'circle-opacity': state({ dim: 0.3 }, 1),
+      'circle-stroke-opacity': state({ dim: 0.3 }, 1),
+    },
+  })
+
+  // Corrections: ring at the original, dashed leader, arrowhead, dot at the suggested position
+  map.addLayer({
+    id: 'corr-links', type: 'line', source: 'corr-links',
+    paint: {
+      'line-color': decision(k.ok, k.faint, k.mark),
+      'line-width': ['case', ['get', 'selected'], 1.8, 1.3],
+      'line-dasharray': [3, 2],
+    },
+  })
+  map.addLayer({
+    id: 'corr-from', type: 'circle', source: 'corr-from',
+    paint: {
+      'circle-radius': 9,
+      'circle-color': 'rgba(0,0,0,0)',
+      'circle-stroke-color': decision(k.faint, k.bad, k.mark),
+      'circle-stroke-width': 1.5,
+      'circle-stroke-opacity': ['case', ['get', 'selected'], 0, 1],
+    },
+  })
+  map.addLayer({
+    id: 'corr-arrow', type: 'symbol', source: 'corr-to',
+    layout: {
+      'icon-image': decision('arrow-ok', 'arrow-bad', 'arrow-mark'),
+      'icon-rotate': ['get', 'bearing'],
+      'icon-rotation-alignment': 'map',
+      'icon-offset': [0, 18],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+    },
+  })
+  map.addLayer({
+    id: 'corr-to', type: 'circle', source: 'corr-to',
+    paint: {
+      'circle-radius': ['case', ['get', 'selected'], 6, 4.5],
+      'circle-color': decision(k.ok, k.faint, k.mark),
+      'circle-stroke-color': k.paper,
+      'circle-stroke-width': 1.5,
+    },
+  })
+
+  // Stop order
+  map.addLayer({
+    id: 'order-official', type: 'line', source: 'order-official',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': k.ink, 'line-width': 2.6 },
+  })
+  map.addLayer({
+    id: 'order-suggested', type: 'line', source: 'order-suggested',
+    layout: { 'line-join': 'round', 'line-cap': 'butt' },
+    paint: { 'line-color': k.warn, 'line-width': 2.6, 'line-dasharray': [2, 1.5] },
+  })
+}
+
+/** Marching dashes on the route being processed. Returns a stop function. */
+export function animateActiveDash(map: MLMap): () => void {
+  const seq = [
+    [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+    [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
+  ]
+  let step = 0
+  let raf = 0
+  let last = 0
+  const tick = (t: number) => {
+    if (t - last > 60) {
+      last = t
+      step = (step + 1) % seq.length
+      if (map.getLayer('routes-active-dash')) map.setPaintProperty('routes-active-dash', 'line-dasharray', seq[step])
+    }
+    raf = requestAnimationFrame(tick)
+  }
+  raf = requestAnimationFrame(tick)
+  return () => cancelAnimationFrame(raf)
+}
